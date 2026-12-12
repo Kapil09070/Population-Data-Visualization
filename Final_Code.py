@@ -1,6 +1,6 @@
  #* POPULATION DATA VISUALIZER FROM CSV FILE
 
-#? Showing Loadiing Text
+#? Showing Loading Text
 
 print("Loading Program, Please Wait...")
 
@@ -82,17 +82,94 @@ def show_charts(data):
     plt.title("Population Growth by City")
     plt.xlabel("City")
     plt.ylabel("Growth in %")
+    plt.xticks(rotation=45, ha="right")          #& Rotating long city names
+    plt.tight_layout()
 
-    plt.figure()
-    for city in data["City"].unique():
+    plt.figure(figsize=(10, 6))
+    years = sorted(data["Year"].unique())
+    marker = "o" if len(years) <= 15 else None         #& No dots when there are many years
+    for i, city in enumerate(data["City"].unique()):
         rows = data[data["City"] == city]
-        plt.plot(rows["Year"], rows["Population"], marker="o", label=city)
+        plt.plot(rows["Year"], rows["Population"], marker=marker, label=city,
+                 color=palette[i % len(palette)])
     plt.title("Population Trend")
     plt.xlabel("Year")
     plt.ylabel("Population")
-    plt.xticks(sorted(data["Year"].unique()))
-    plt.legend()
+    plt.ticklabel_format(style="plain", axis="y")
+    step = max(1, len(years) // 10)               #& Max ~10 year labels for big files
+    plt.xticks(years[::step], rotation=45)
+    plt.legend(fontsize="small", loc="upper left", bbox_to_anchor=(1, 1))
+    plt.tight_layout()
 
+    plt.show()
+
+
+#? Short Form of Big Numbers (12500000 -> 12.50 M)
+
+def format_number(n):
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.2f} M"
+    if n >= 1_000:
+        return f"{n / 1_000:.1f} K"
+    return str(n)
+
+
+#? KPI Dashboard (KPI Cards + Top Cities Chart + Population Share)
+
+def show_kpi_dashboard(data):
+    last, growth = calculate(data)
+    years = sorted(data["Year"].unique())
+
+    if len(years) >= 2:                                   #! Growth needs 2+ years
+        fastest = growth.idxmax()
+        fastest_text = f"{fastest}\n{growth[fastest]:+.2f}%"
+        average_text = f"{growth.mean():+.2f}%"
+    else:
+        fastest_text = "N/A"
+        average_text = "N/A"
+
+    kpis = [
+        ("Total Population", format_number(last.sum())),
+        ("Number of Cities", str(len(last))),
+        ("Largest City", f"{last.idxmax()}\n{format_number(last.max())}"),
+        ("Fastest Growing", fastest_text),
+        ("Average Growth", average_text),
+    ]
+
+    fig = plt.figure(figsize=(14, 8))
+    fig.suptitle(f"Population KPI Dashboard ({years[0]} - {years[-1]})",
+                 fontsize=16, fontweight="bold")
+    grid = fig.add_gridspec(2, len(kpis), height_ratios=[1, 3])
+
+    for i, (title, value) in enumerate(kpis):              #& KPI Cards
+        card = fig.add_subplot(grid[0, i])
+        card.set_facecolor("#e8f1fb")
+        card.set_xticks([])
+        card.set_yticks([])
+        card.text(0.5, 0.78, title, ha="center", va="center",
+                  fontsize=11, color="dimgray")
+        card.text(0.5, 0.38, value, ha="center", va="center",
+                  fontsize=14, fontweight="bold", color="navy")
+
+    top = last.sort_values(ascending=False).head(10)       #& Top 10 Cities Bar
+    bar = fig.add_subplot(grid[1, :3])
+    bar.barh(top.index[::-1], top.values[::-1], color="steelblue")
+    for i, value in enumerate(top.values[::-1]):
+        bar.text(value, i, " " + format_number(value), va="center", fontsize=9)
+    bar.set_xlim(0, top.max() * 1.2)
+    bar.ticklabel_format(style="plain", axis="x")
+    bar.set_title("Top 10 Cities by Latest Population")
+    bar.set_xlabel("Population")
+
+    share = last.sort_values(ascending=False)              #& Population Share Pie
+    if len(share) > 5:
+        others = pd.Series({"Others": share.iloc[5:].sum()})
+        share = pd.concat([share.head(5), others])
+    pie = fig.add_subplot(grid[1, 3:])
+    pie.pie(share.values, labels=share.index, autopct="%1.1f%%", startangle=90)
+    pie.set_title("Share of Total Population")
+
+    fig.tight_layout(rect=[0, 0, 1, 0.94])
     plt.show()
 
 
@@ -109,7 +186,8 @@ def main():
     while True:
         print("1. Summary")
         print("2. Growth and charts")
-        print("3. Exit")
+        print("3. KPI Dashboard")
+        print("4. Exit")
         choice = input("Choose option: ").strip()
 
         if choice == "1":
@@ -117,10 +195,12 @@ def main():
         elif choice == "2":
             show_charts(data)
         elif choice == "3":
+            show_kpi_dashboard(data)
+        elif choice == "4":
             print("GoodBye..!  :)")
             break
         else:
-            print("Invalid option...! Please enter 1, 2 or 3.")
+            print("Invalid option...! Please enter 1, 2, 3 or 4.")
 
 
 #! Checking If The Modules Are Imported Form Another File
